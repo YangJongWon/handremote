@@ -71,6 +71,25 @@ document.getElementById('type').placeholder = t('type');
 
 const linked = location.pathname.startsWith('/__handide/');
 const $ = (id) => document.getElementById(id);
+
+// The phone's back gesture closes a screen (a window, files, the terminal…) instead of
+// leaving the page: opening one adds a history entry. Closing it goes back only over an
+// entry this page load added: after a reload (the page hidden, handide's preview shown
+// again) the entry is still there but going back would leave handremote and load it
+// again, so it is replaced instead.
+const pushedScreens = new Set();
+function pushScreen(key) {
+	if (history.state?.[key]) return;
+	history.pushState({ [key]: true }, '');
+	pushedScreens.add(key);
+}
+function popScreen(key) {
+	if (!history.state?.[key]) return pushedScreens.delete(key);
+	if (pushedScreens.has(key)) history.back();
+	else history.replaceState(null, '');
+	pushedScreens.delete(key);
+}
+
 const h = (tag, attrs = {}, ...kids) => {
 	const e = document.createElement(tag);
 	for (const [k, v] of Object.entries(attrs)) {
@@ -373,7 +392,7 @@ function openViewer({ hwnd, title, fit, auto = false, parent = null, again = fal
 	renderKeys();
 	if (sound.mode !== 'off') soundContext(); // opened from a tap: the moment audio may start
 	// The phone's back gesture closes the window view instead of leaving the page.
-	if (!history.state?.viewer) history.pushState({ viewer: true }, '');
+	pushScreen('viewer');
 	// The size the window gets: the stage, once the viewer is laid out.
 	requestAnimationFrame(() => {
 		const size = stageSize();
@@ -493,7 +512,8 @@ function closeViewer(replacing = false, fromHistory = false) {
 	viewer.hwnd = null;
 	closeDrawer();
 	$('viewer').hidden = true;
-	if (!fromHistory && history.state?.viewer) history.back();
+	if (fromHistory) pushedScreens.delete('viewer');
+	else popScreen('viewer');
 	refresh();
 	schedule();
 }
@@ -511,13 +531,14 @@ const when = (ms) => (ms ? new Date(ms).toLocaleDateString(undefined, { year: '2
 
 function openFiles() {
 	$('files').hidden = false;
-	if (!history.state?.files) history.pushState({ files: true }, '');
+	pushScreen('files');
 	showFolder(files.path);
 }
 
 function closeFiles(fromHistory = false) {
 	$('files').hidden = true;
-	if (!fromHistory && history.state?.files) history.back();
+	if (fromHistory) pushedScreens.delete('files');
+	else popScreen('files');
 }
 window.addEventListener('popstate', () => !$('files').hidden && $('viewer').hidden && closeFiles(true));
 
@@ -613,7 +634,7 @@ function loadScript(src) {
 
 async function openTerm() {
 	$('term').hidden = false;
-	if (!history.state?.term) history.pushState({ term: true }, '');
+	pushScreen('term');
 	if (!term.xterm) {
 		document.head.append(h('link', { rel: 'stylesheet', href: 'vendor/xterm.css' }));
 		await loadScript('vendor/xterm.js');
@@ -685,7 +706,8 @@ function closeTerm(fromHistory = false) {
 	$('term').hidden = true;
 	term.ws?.close(); // the terminal itself keeps running on the PC
 	term.ws = null;
-	if (!fromHistory && history.state?.term) history.back();
+	if (fromHistory) pushedScreens.delete('term');
+	else popScreen('term');
 }
 window.addEventListener('popstate', () => !$('term').hidden && closeTerm(true));
 
@@ -1679,13 +1701,14 @@ const ago = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { month: 'numer
 
 function openDevices() {
 	$('devices').hidden = false;
-	if (!history.state?.devices) history.pushState({ devices: true }, '');
+	pushScreen('devices');
 	showDevices();
 }
 
 function closeDevices(fromHistory = false) {
 	$('devices').hidden = true;
-	if (!fromHistory && history.state?.devices) history.back();
+	if (fromHistory) pushedScreens.delete('devices');
+	else popScreen('devices');
 }
 window.addEventListener('popstate', () => !$('devices').hidden && closeDevices(true));
 
@@ -1821,12 +1844,13 @@ $('d-close').addEventListener('click', () => closeDevices());
 // answers, and whether handremote starts with the PC (an admin phone can turn that on).
 function openDiag() {
 	$('diag').hidden = false;
-	if (!history.state?.diag) history.pushState({ diag: true }, '');
+	pushScreen('diag');
 	runDiag();
 }
 function closeDiag(fromHistory = false) {
 	$('diag').hidden = true;
-	if (!fromHistory && history.state?.diag) history.back();
+	if (fromHistory) pushedScreens.delete('diag');
+	else popScreen('diag');
 }
 window.addEventListener('popstate', () => !$('diag').hidden && closeDiag(true));
 

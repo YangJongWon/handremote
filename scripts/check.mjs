@@ -659,6 +659,26 @@ async function main() {
 				throw new Error(`still ${now?.w}x${now?.h}, was ${before.w}x${before.h}; Notepad windows now: ${JSON.stringify(last)}`);
 			});
 
+			// After the page loaded again (handide hides and shows its preview), its old history
+			// entry for the window view is still there: "‹ List" must come back to the list here,
+			// not go back out of the page and load handremote again.
+			await step('back: after a reload, "‹ List" returns to the list without leaving the page', async () => {
+				await page.locator(`.row[data-hwnd="${win.hwnd}"]`).click();
+				await page.waitForFunction(() => viewer.ws?.readyState === 1, null, { timeout: 15000 });
+				await page.reload();
+				await page.locator(`.row[data-hwnd="${win.hwnd}"]`).waitFor({ timeout: 15000 });
+				const kept = await page.evaluate(() => !!history.state?.viewer);
+				await page.locator(`.row[data-hwnd="${win.hwnd}"]`).click();
+				await page.waitForFunction(() => viewer.ws?.readyState === 1, null, { timeout: 15000 });
+				await page.evaluate(() => (window.__samePage = true));
+				await page.locator('#v-close').click();
+				await sleep(1500);
+				const same = await page.evaluate(() => window.__samePage === true).catch(() => false);
+				const list = await page.locator('#viewer').isHidden().catch(() => false);
+				assert(same && list, `page ${same ? 'kept' : 'loaded again'}, list ${list ? 'shown' : 'not shown'} (old entry ${kept})`);
+				return `old entry ${kept ? 'kept by the reload' : 'gone'}; back on the list in the same page`;
+			});
+
 			// A second, empty Notepad of its own (nothing to save, so it closes without asking).
 			// "Close all" would reach the user's own Notepads too: it is only looked at, never tapped.
 			await step('close: ✕ → "close this window" closes only that window', async () => {
