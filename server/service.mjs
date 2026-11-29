@@ -33,6 +33,9 @@ function windowsScript({ args, dataDir }) {
 		name: 'handremote',
 		about: "the PC's windows on the phone",
 		needle: 'handremote\\bin\\handremote.mjs',
+		// npm run check runs its own handremote with --local: not this service (unless the
+		// service itself was installed with --local).
+		exclude: args.includes('--local') ? [] : ['--local'],
 		cmd,
 		heartbeat: join(dataDir, HEARTBEAT_FILE),
 		log,
@@ -45,7 +48,10 @@ function windowsScript({ args, dataDir }) {
  * is running but stuck: its heartbeat file (heartbeat.mjs) went stale. Kept the same as
  * handide's (handide/proxy/service.mjs).
  */
-export function watchdogScript({ name, about, needle, cmd, heartbeat, log, err }) {
+export function watchdogScript({ name, about, needle, exclude = [], cmd, heartbeat, log, err }) {
+	// A VBScript string: quotes doubled. Excluded: copies of the same program that are not
+	// this service (a check's own server), which must not count as it running.
+	const vbs = (t) => `"${String(t).replace(/"/g, '""')}"`;
 	return `' ${name} service ("${name} service install"): ${about}. Started at logon and
 ' again whenever it exits: after ${WAIT_MS / 1000} seconds, or after ${WAIT_FAST_EXIT_MS / 1000} if it ran for less than a
 ' minute. Also ended and started again when it stops answering: its heartbeat file
@@ -106,11 +112,19 @@ Function ProcId(needle)
 	For Each p In wmi.ExecQuery("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='node.exe'")
 		cmd = p.CommandLine
 		If Not IsNull(cmd) Then
-			If InStr(1, cmd, needle, 1) > 0 Then
+			If InStr(1, cmd, needle, 1) > 0 And Not Excluded(cmd) Then
 				ProcId = p.ProcessId
 				Exit Function
 			End If
 		End If
+	Next
+End Function
+
+Function Excluded(cmd)
+	Dim x
+	Excluded = False
+	For Each x In Array(${exclude.map(vbs).join(', ')})
+		If InStr(1, cmd, x, 1) > 0 Then Excluded = True
 	Next
 End Function
 
